@@ -182,56 +182,76 @@ public class ReportController {
         doctorBox.getChildren().addAll(doctorLabel, doctorSearchRow, doctorTable);
         doctorTab.setContent(doctorBox);
 
-        // Tab 4: Supplies Used (by category, usage count, staff count)
+        // Tab 4: Supplies Used (by category, usage count, staff count, available)
         Tab supplyTab = new Tab("Supplies Usage");
         VBox supplyBox = new VBox(12);
         supplyBox.setStyle(
                 "-fx-padding: 32 24 24 24; -fx-background-color: #f7faff; -fx-border-radius: 14; -fx-background-radius: 14;");
         Label supplyLabel = new Label("Supplies Usage Report");
         supplyLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #8c3dd9;");
-        TableView<Supply> supplyTable = new TableView<>();
-        supplyTable.getColumns().addAll(
-                new TableColumn<Supply, String>("Name") {
+
+        // Table: each row is a category, with columns for used, available, staff count
+        TableView<SupplyCategoryReportRow> categoryTable = new TableView<>();
+        categoryTable.getColumns().addAll(
+                new TableColumn<SupplyCategoryReportRow, String>("Category") {
                     {
-                        setCellValueFactory(data -> new SimpleStringProperty(data.getValue().getName()));
+                        setCellValueFactory(data -> new SimpleStringProperty(data.getValue().category));
                     }
                 },
-                new TableColumn<Supply, String>("Category") {
+                new TableColumn<SupplyCategoryReportRow, String>("Used") {
                     {
-                        setCellValueFactory(data -> new SimpleStringProperty(data.getValue().getCategory()));
+                        setCellValueFactory(data -> new SimpleStringProperty(String.valueOf(data.getValue().used)));
                     }
                 },
-                new TableColumn<Supply, String>("Available") {
+                new TableColumn<SupplyCategoryReportRow, String>("Available") {
                     {
-                        setCellValueFactory(data -> new SimpleStringProperty(
-                                String.valueOf(data.getValue().getQuantityAvailable())));
+                        setCellValueFactory(
+                                data -> new SimpleStringProperty(String.valueOf(data.getValue().available)));
                     }
                 },
-                new TableColumn<Supply, String>("Used") {
+                new TableColumn<SupplyCategoryReportRow, String>("Staff Used") {
                     {
-                        setCellValueFactory(data -> {
-                            int id = data.getValue().getSupplyId();
-                            int used = SupplyUsageDAO.getAllUsages().stream()
-                                    .filter(u -> u.getSupplyId() == id)
-                                    .mapToInt(SupplyUsage::getQuantityUsed).sum();
-                            return new SimpleStringProperty(String.valueOf(used));
-                        });
-                    }
-                },
-                new TableColumn<Supply, String>("Staff Used") {
-                    {
-                        setCellValueFactory(data -> {
-                            int id = data.getValue().getSupplyId();
-                            Set<Integer> staff = SupplyUsageDAO.getAllUsages().stream()
-                                    .filter(u -> u.getSupplyId() == id)
-                                    .map(SupplyUsage::getUserId)
-                                    .collect(Collectors.toSet());
-                            return new SimpleStringProperty(String.valueOf(staff.size()));
-                        });
+                        setCellValueFactory(
+                                data -> new SimpleStringProperty(String.valueOf(data.getValue().staffCount)));
                     }
                 });
-        supplyTable.setItems(FXCollections.observableArrayList(SupplyDAO.getAllSupplies()));
-        supplyBox.getChildren().addAll(supplyLabel, supplyTable);
+
+        // Compute report data
+        List<Supply> supplies = SupplyDAO.getAllSupplies();
+        List<SupplyUsage> usages = SupplyUsageDAO.getAllUsages();
+
+        // Map category -> total used
+        Map<String, Integer> usedByCategory = new HashMap<>();
+        // Map category -> total available
+        Map<String, Integer> availableByCategory = new HashMap<>();
+        // Map category -> Set of staff ids who used supplies in this category
+        Map<String, Set<Integer>> staffByCategory = new HashMap<>();
+
+        for (Supply s : supplies) {
+            String category = s.getCategory();
+            usedByCategory.putIfAbsent(category, 0);
+            availableByCategory.put(category, availableByCategory.getOrDefault(category, 0) + s.getQuantityAvailable());
+        }
+        for (SupplyUsage usage : usages) {
+            Supply s = supplies.stream().filter(x -> x.getSupplyId() == usage.getSupplyId()).findFirst().orElse(null);
+            if (s == null)
+                continue;
+            String category = s.getCategory();
+            usedByCategory.put(category, usedByCategory.getOrDefault(category, 0) + usage.getQuantityUsed());
+            staffByCategory.computeIfAbsent(category, k -> new HashSet<>()).add(usage.getUserId());
+        }
+
+        List<SupplyCategoryReportRow> rows = new ArrayList<>();
+        for (String category : availableByCategory.keySet()) {
+            int used = usedByCategory.getOrDefault(category, 0);
+            int available = availableByCategory.getOrDefault(category, 0);
+            int staffCount = staffByCategory.getOrDefault(category, Collections.emptySet()).size();
+            rows.add(new SupplyCategoryReportRow(category, used, available, staffCount));
+        }
+        categoryTable.setItems(FXCollections.observableArrayList(rows));
+
+        supplyBox.getChildren().addAll(supplyLabel, categoryTable);
+
         supplyTab.setContent(supplyBox);
 
         tabPane.getTabs().addAll(trendTab, historyTab, doctorTab, supplyTab);
@@ -244,5 +264,20 @@ public class ReportController {
         root.setStyle("-fx-padding: 10; -fx-background-color: #f7faff;");
 
         return root;
+    }
+
+    // Helper class for supplies usage by category
+    public static class SupplyCategoryReportRow {
+        public String category;
+        public int used;
+        public int available;
+        public int staffCount;
+
+        public SupplyCategoryReportRow(String category, int used, int available, int staffCount) {
+            this.category = category;
+            this.used = used;
+            this.available = available;
+            this.staffCount = staffCount;
+        }
     }
 }

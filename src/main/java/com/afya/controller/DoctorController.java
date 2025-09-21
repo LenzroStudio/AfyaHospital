@@ -16,7 +16,7 @@ public class DoctorController {
 
     public Pane getDoctorManagementView(Stage primaryStage, StackPane mainView) {
         VBox root = new VBox(10);
-        root.setStyle("-fx-padding: 10; -fx-background-color: #f7faff;");
+        root.setStyle("-fx-padding: 0; -fx-background-color: #f7faff;");
 
         Label title = new Label("Doctor Management");
         title.setStyle("-fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: #8c3dd9; -fx-padding: 0 0 12 0;");

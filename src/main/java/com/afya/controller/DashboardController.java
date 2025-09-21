@@ -85,7 +85,7 @@ public class DashboardController {
         // MainView with cards and analytics
         StackPane mainView = new StackPane();
         mainView.setStyle("-fx-background-color: #f7faff;");
-        mainView.setPadding(new Insets(40, 36, 36, 36));
+        mainView.setPadding(new Insets(20, 36, 36, 36));
 
         VBox dashboardCards = createDashboardCards(mainView, primaryStage);
 
